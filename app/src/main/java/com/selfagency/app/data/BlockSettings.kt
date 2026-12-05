@@ -29,6 +29,8 @@ class BlockSettings(context: Context) {
         enabled = prefs.getBoolean(KEY_ENABLED, true),
         blockedApps = prefs.getStringSet(KEY_APPS, emptySet())!!.toSet(),
         blockedSites = prefs.getStringSet(KEY_SITES, emptySet())!!.toSet(),
+        lockedApps = prefs.getStringSet(KEY_LOCKED_APPS, emptySet())!!.toSet(),
+        lockedSites = prefs.getStringSet(KEY_LOCKED_SITES, emptySet())!!.toSet(),
         blockYoutubeShortsApp = prefs.getBoolean(KEY_YT_SHORTS_APP, true),
         blockYoutubeShortsWeb = prefs.getBoolean(KEY_YT_SHORTS_WEB, true),
         blockInstagramReelsApp = prefs.getBoolean(KEY_IG_REELS_APP, true),
@@ -42,6 +44,20 @@ class BlockSettings(context: Context) {
 
     fun addSite(domain: String) = updateSet(KEY_SITES) { it + domain }
     fun removeSite(domain: String) = updateSet(KEY_SITES) { it - domain }
+
+    /*
+     * Unblockable items. There is deliberately no way to remove these: no "unlock" method exists.
+     * Locking an item also takes it off the regular list so it shows up in one place only.
+     */
+    fun lockApp(pkg: String) {
+        updateSet(KEY_LOCKED_APPS) { it + pkg }
+        removeApp(pkg)
+    }
+
+    fun lockSite(domain: String) {
+        updateSet(KEY_LOCKED_SITES) { it + domain }
+        removeSite(domain)
+    }
 
     fun setYoutubeShortsApp(value: Boolean) = prefs.edit { putBoolean(KEY_YT_SHORTS_APP, value) }
     fun setYoutubeShortsWeb(value: Boolean) = prefs.edit { putBoolean(KEY_YT_SHORTS_WEB, value) }
@@ -66,6 +82,8 @@ class BlockSettings(context: Context) {
         const val KEY_ENABLED = "enabled"
         const val KEY_APPS = "blocked_apps"
         const val KEY_SITES = "blocked_sites"
+        const val KEY_LOCKED_APPS = "locked_apps"
+        const val KEY_LOCKED_SITES = "locked_sites"
         const val KEY_YT_SHORTS_APP = "yt_shorts_app"
         const val KEY_YT_SHORTS_WEB = "yt_shorts_web"
         const val KEY_IG_REELS_APP = "ig_reels_app"

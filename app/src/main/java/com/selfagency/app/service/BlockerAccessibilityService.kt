@@ -28,6 +28,8 @@ import com.selfagency.app.ui.BlockedActivity
  * - Blocked app            -> send the user Home and show the block screen.
  * - Blocked website        -> press Back in the browser, send Home and show the block screen.
  * - Shorts / Reels         -> press Back (leaves the player, keeps the rest of the app usable).
+ *
+ * [rules] always holds [Rules.effective], so "unblockable" items are enforced even while paused.
  */
 class BlockerAccessibilityService : AccessibilityService() {
 
@@ -41,7 +43,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastActionKey: String? = null
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        rules = settings.snapshot()
+        rules = settings.snapshot().effective()
     }
 
     /** Content-change events fire constantly, so screen inspection is debounced. */
@@ -50,7 +52,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         settings = BlockSettings(this)
-        rules = settings.snapshot()
+        rules = settings.snapshot().effective()
         settings.registerListener(prefsListener)
         loadBrowserPackages()
     }

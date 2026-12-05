@@ -59,6 +59,7 @@ fun AppIcon(drawable: Drawable?, modifier: Modifier = Modifier) {
 @Composable
 fun AppPickerDialog(
     alreadyBlocked: Set<String>,
+    title: String = "Block an app",
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -70,7 +71,7 @@ fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Block an app") },
+        title = { Text(title) },
         text = {
             Column {
                 OutlinedTextField(
@@ -140,12 +141,36 @@ fun CooldownConfirmDialog(
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm, enabled = remaining == 0) {
-                Text(if (remaining > 0) "$confirmLabel ($remaining)" else confirmLabel)
+                Text(if (remaining > 0) "$confirmLabel (${formatCountdown(remaining)})" else confirmLabel)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Keep it blocked") } },
     )
 }
 
-/** Seconds to wait before an unblock can be confirmed. */
-const val UNBLOCK_DELAY_SECONDS = 15
+/** Seconds to wait before an unblock can be confirmed (3 minutes). */
+const val UNBLOCK_DELAY_SECONDS = 180
+
+/** 185 -> "3:05" */
+fun formatCountdown(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** Confirmation before making something permanently unblockable. */
+@Composable
+fun LockForeverDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Make $name unblockable?") },
+        text = {
+            Text(
+                "This is permanent. Once added, $name can never be removed from Self Agency, " +
+                    "not even with the 3-minute wait, and it stays blocked even when blocking is paused."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("Block forever", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

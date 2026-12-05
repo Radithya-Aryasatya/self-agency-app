@@ -40,8 +40,14 @@ Everything is editable in the app. You can add any installed app, or any website
 included, so `youtube.com` also covers `m.youtube.com`).
 
 **Speed bump:** loosening a rule (unblocking, switching off Shorts blocking, or pausing everything)
-needs a 15-second wait before you can confirm. Cravings fade quickly, and the wait gives you time to change your mind.
+needs a **3-minute** wait before you can confirm. Cravings fade quickly, and the wait gives you time to change your mind.
 To change it, edit `UNBLOCK_DELAY_SECONDS` in `ui/Components.kt`.
+
+**Unblockable:** apps and websites added to the *Unblockable* section are permanent. The app has
+no button, setting or code path that removes them, and they stay blocked even when you pause blocking.
+Adding one asks for confirmation once, because it can't be undone in the app.
+The only ways out are outside the app: turning off the accessibility service, clearing the app's data,
+or uninstalling it.
 
 ## How it works
 

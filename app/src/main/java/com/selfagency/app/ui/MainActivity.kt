@@ -65,6 +65,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Something about to be made permanently unblockable; held until the user confirms. */
+private sealed interface PendingLock {
+    val name: String
+    data class App(val pkg: String, override val name: String) : PendingLock
+    data class Site(override val name: String) : PendingLock
+}
+
 /** Something the user asked to loosen; held until they get through the cooldown dialog. */
 private sealed interface PendingUnblock {
     val title: String
@@ -83,7 +90,9 @@ private fun SettingsScreen(settings: BlockSettings) {
     var rules by remember { mutableStateOf(settings.snapshot()) }
     var serviceOn by remember { mutableStateOf(BlockerAccessibilityService.isEnabled(context)) }
     var showPicker by remember { mutableStateOf(false) }
+    var showLockedPicker by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingUnblock?>(null) }
+    var pendingLock by remember { mutableStateOf<PendingLock?>(null) }
 
     DisposableEffect(settings) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> rules = settings.snapshot() }
@@ -111,6 +120,28 @@ private fun SettingsScreen(settings: BlockSettings) {
                         if (on) settings.setEnabled(true) else pending = PendingUnblock.TurnOffEverything
                     },
                 )
+            }
+
+            item {
+                SectionCard(
+                    "Unblockable",
+                    "Permanent blocks. These can never be removed and stay blocked even while blocking is paused.",
+                ) {
+                    if (rules.lockedApps.isEmpty() && rules.lockedSites.isEmpty()) {
+                        Text("Nothing here yet.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    rules.lockedApps
+                        .map { it to InstalledApps.labelFor(context, it) }
+                        .sortedBy { it.second.lowercase() }
+                        .forEach { (pkg, label) ->
+                            LockedRow(label) { AppIcon(InstalledApps.iconFor(context, pkg)) }
+                        }
+                    rules.lockedSites.sorted().forEach { domain -> LockedRow(domain) }
+                    OutlinedButton(onClick = { showLockedPicker = true }) { Text("Add unblockable app") }
+                    AddSiteField(label = "Add unblockable website") { domain ->
+                        if (domain !in rules.lockedSites) pendingLock = PendingLock.Site(domain)
+                    }
+                }
             }
 
             item {
@@ -180,7 +211,9 @@ private fun SettingsScreen(settings: BlockSettings) {
                     rules.blockedSites.sorted().forEach { domain ->
                         BlockedRow(label = domain, onRemove = { pending = PendingUnblock.Site(domain) })
                     }
-                    AddSiteField(onAdd = settings::addSite)
+                    AddSiteField(label = "Add website") { domain ->
+                        if (domain !in rules.lockedSites) settings.addSite(domain)
+                    }
                 }
             }
         }
@@ -188,9 +221,35 @@ private fun SettingsScreen(settings: BlockSettings) {
 
     if (showPicker) {
         AppPickerDialog(
-            alreadyBlocked = rules.blockedApps,
+            alreadyBlocked = rules.blockedApps + rules.lockedApps,
             onPick = { settings.addApp(it); showPicker = false },
             onDismiss = { showPicker = false },
+        )
+    }
+
+    if (showLockedPicker) {
+        AppPickerDialog(
+            alreadyBlocked = rules.lockedApps,
+            title = "Block an app forever",
+            onPick = { pkg ->
+                showLockedPicker = false
+                pendingLock = PendingLock.App(pkg, InstalledApps.labelFor(context, pkg))
+            },
+            onDismiss = { showLockedPicker = false },
+        )
+    }
+
+    pendingLock?.let { lock ->
+        LockForeverDialog(
+            name = lock.name,
+            onConfirm = {
+                when (lock) {
+                    is PendingLock.App -> settings.lockApp(lock.pkg)
+                    is PendingLock.Site -> settings.lockSite(lock.name)
+                }
+                pendingLock = null
+            },
+            onDismiss = { pendingLock = null },
         )
     }
 
@@ -221,6 +280,7 @@ private fun StatusCard(
     onToggleEnabled: (Boolean) -> Unit,
 ) {
     val active = serviceOn && rules.enabled
+    val hasLocked = rules.lockedApps.isNotEmpty() || rules.lockedSites.isNotEmpty()
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
@@ -244,6 +304,9 @@ private fun StatusCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Blocking enabled", Modifier.weight(1f))
                     Switch(checked = rules.enabled, onCheckedChange = onToggleEnabled)
+                }
+                if (!rules.enabled && hasLocked) {
+                    Text("Unblockable apps and websites are still blocked.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -283,7 +346,24 @@ private fun BlockedRow(label: String, leading: (@Composable () -> Unit)? = null,
 }
 
 @Composable
-private fun AddSiteField(onAdd: (String) -> Unit) {
+private fun LockedRow(label: String, leading: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier = Modifier.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        leading?.invoke()
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "Forever",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun AddSiteField(label: String, onAdd: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val submit = {
@@ -300,7 +380,7 @@ private fun AddSiteField(onAdd: (String) -> Unit) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it; error = null },
-            label = { Text("Add website") },
+            label = { Text(label) },
             placeholder = { Text("tiktok.com") },
             isError = error != null,
             supportingText = error?.let { { Text(it) } },
